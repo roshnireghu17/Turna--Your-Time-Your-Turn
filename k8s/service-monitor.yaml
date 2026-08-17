@@ -1,0 +1,69 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: turna-backend-monitor
+  namespace: turna
+  labels:
+    app: turna-backend
+    app.kubernetes.io/name: turna-backend
+    openshift.io/user-monitoring: "true"
+spec:
+  selector:
+    matchLabels:
+      app: turna-backend
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s
+      scrapeTimeout: 10s
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: turna-grafana-dashboard
+  namespace: turna
+  labels:
+    grafana_dashboard: "1"
+data:
+  turna-dashboard.json: |
+    {
+      "title": "Turna Healthcare Appointment Platform - Operational Metrics",
+      "panels": [
+        {
+          "title": "API Request Rate (req/sec)",
+          "type": "graph",
+          "targets": [
+            {
+              "expr": "sum(rate(django_http_requests_total_by_method_total[1m])) by (method)"
+            }
+          ]
+        },
+        {
+          "title": "API Error Rate (5xx/4xx)",
+          "type": "graph",
+          "targets": [
+            {
+              "expr": "sum(rate(django_http_responses_total_by_status_total{status=~\"[45]..\"}[1m])) by (status)"
+            }
+          ]
+        },
+        {
+          "title": "HTTP Request Latency (p95)",
+          "type": "graph",
+          "targets": [
+            {
+              "expr": "histogram_quantile(0.95, sum(rate(django_http_requests_latency_including_middlewares_seconds_bucket[5m])) by (le))"
+            }
+          ]
+        },
+        {
+          "title": "Active Doctor Slot Bookings & Concurrency Locks",
+          "type": "singlestat",
+          "targets": [
+            {
+              "expr": "django_model_inserts_total{model=\"booking\"}"
+            }
+          ]
+        }
+      ]
+    }

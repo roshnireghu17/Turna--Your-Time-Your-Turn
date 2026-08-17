@@ -1,0 +1,96 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: turna-mysql
+  namespace: turna
+  labels:
+    app: turna-mysql
+    app.kubernetes.io/name: turna-mysql
+    app.kubernetes.io/part-of: turna-system
+spec:
+  serviceName: "turna-mysql"
+  replicas: 1
+  selector:
+    matchLabels:
+      app: turna-mysql
+  template:
+    metadata:
+      labels:
+        app: turna-mysql
+    spec:
+      containers:
+        - name: mysql
+          image: mysql:8.0
+          args:
+            - "--default-storage-engine=InnoDB"
+            - "--innodb-buffer-pool-size=256M"
+            - "--innodb-log-file-size=64M"
+            - "--innodb-flush-log-at-trx-commit=1"
+            - "--transaction-isolation=READ-COMMITTED"
+            - "--character-set-server=utf8mb4"
+            - "--collation-server=utf8mb4_unicode_ci"
+          ports:
+            - containerPort: 3306
+              name: mysql
+          env:
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: turna-secret
+                  key: MYSQL_ROOT_PASSWORD
+            - name: MYSQL_DATABASE
+              valueFrom:
+                secretKeyRef:
+                  name: turna-secret
+                  key: MYSQL_DATABASE
+            - name: MYSQL_USER
+              valueFrom:
+                secretKeyRef:
+                  name: turna-secret
+                  key: MYSQL_USER
+            - name: MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: turna-secret
+                  key: MYSQL_PASSWORD
+          resources:
+            requests:
+              cpu: 200m
+              memory: 512Mi
+            limits:
+              cpu: 1000m
+              memory: 1Gi
+          volumeMounts:
+            - name: mysql-data
+              mountPath: /var/lib/mysql
+          readinessProbe:
+            exec:
+              command: ["mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD}"]
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD}"]
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            timeoutSeconds: 5
+      volumes:
+        - name: mysql-data
+          persistentVolumeClaim:
+            claimName: turna-mysql-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: turna-mysql
+  namespace: turna
+  labels:
+    app: turna-mysql
+spec:
+  ports:
+    - port: 3306
+      name: mysql
+  selector:
+    app: turna-mysql
+  clusterIP: None

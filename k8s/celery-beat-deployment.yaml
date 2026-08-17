@@ -1,0 +1,56 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: turna-celery-beat
+  namespace: turna
+  labels:
+    app: turna-celery-beat
+    app.kubernetes.io/name: turna-celery-beat
+    app.kubernetes.io/part-of: turna-system
+    app.kubernetes.io/component: periodic-scheduler
+spec:
+  replicas: 1 # Celery Beat must have exactly 1 replica to prevent duplicate schedules
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: turna-celery-beat
+  template:
+    metadata:
+      labels:
+        app: turna-celery-beat
+        app.kubernetes.io/name: turna-celery-beat
+    spec:
+      serviceAccountName: turna-serviceaccount
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+      containers:
+        - name: celery-beat
+          image: quay.io/turna/turna-backend:v1.0.0
+          imagePullPolicy: IfNotPresent
+          command: ["celery"]
+          args:
+            - "-A"
+            - "turna"
+            - "beat"
+            - "-l"
+            - "INFO"
+            - "--pidfile=/tmp/celerybeat.pid"
+          envFrom:
+            - configMapRef:
+                name: turna-config
+            - secretRef:
+                name: turna-secret
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 200m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL

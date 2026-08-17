@@ -1,0 +1,130 @@
+version: '3.8'
+
+services:
+  # MySQL 8.0 InnoDB Database
+  db:
+    image: mysql:8.0
+    container_name: turna_db
+    restart: unless-stopped
+    command: [
+      "--default-storage-engine=InnoDB",
+      "--innodb-buffer-pool-size=256M",
+      "--character-set-server=utf8mb4",
+      "--collation-server=utf8mb4_unicode_ci"
+    ]
+    environment:
+      MYSQL_ROOT_PASSWORD: root_secure_password
+      MYSQL_DATABASE: turna_db
+      MYSQL_USER: turna_user
+      MYSQL_PASSWORD: turna_secure_pass
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-proot_secure_password"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Redis Broker & Cache
+  redis:
+    image: redis:7-alpine
+    container_name: turna_redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # Django DRF Backend
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: turna_backend
+    restart: unless-stopped
+    command: >
+      sh -c "python manage.py migrate &&
+             python manage.py seed_turna_data &&
+             gunicorn --bind 0.0.0.0:8000 --workers 3 --threads 2 turna.wsgi:application"
+    environment:
+      DEBUG: "False"
+      SECRET_KEY: "turna-production-docker-compose-secret-key-92834jklad"
+      DATABASE_URL: "mysql://turna_user:turna_secure_pass@db:3306/turna_db"
+      REDIS_URL: "redis://redis:6379/0"
+      CELERY_BROKER_URL: "redis://redis:6379/0"
+      CELERY_RESULT_BACKEND: "redis://redis:6379/0"
+      ALLOWED_HOSTS: "*"
+      CORS_ALLOW_ALL_ORIGINS: "True"
+      EMAIL_BACKEND: "django.core.mail.backends.console.EmailBackend"
+      DEFAULT_FROM_EMAIL: "turnayourtimeyourturn@gmail.com"
+      ADMIN_EMAIL: "turnayourtimeyourturn@gmail.com"
+      RAZORPAY_KEY_ID: "rzp_test_turna_mock_key"
+      RAZORPAY_KEY_SECRET: "rzp_test_turna_mock_secret"
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # Celery Async Worker (for appointment reminders)
+  celery_worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: turna_celery_worker
+    restart: unless-stopped
+    command: ["celery", "-A", "turna", "worker", "-l", "INFO", "-c", "2"]
+    environment:
+      DATABASE_URL: "mysql://turna_user:turna_secure_pass@db:3306/turna_db"
+      REDIS_URL: "redis://redis:6379/0"
+      CELERY_BROKER_URL: "redis://redis:6379/0"
+      CELERY_RESULT_BACKEND: "redis://redis:6379/0"
+      EMAIL_BACKEND: "django.core.mail.backends.console.EmailBackend"
+      DEFAULT_FROM_EMAIL: "turnayourtimeyourturn@gmail.com"
+      ADMIN_EMAIL: "turnayourtimeyourturn@gmail.com"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # Celery Beat (Periodic 30-day slot generation scheduler)
+  celery_beat:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: turna_celery_beat
+    restart: unless-stopped
+    command: ["celery", "-A", "turna", "beat", "-l", "INFO", "--pidfile=/tmp/celerybeat.pid"]
+    environment:
+      DATABASE_URL: "mysql://turna_user:turna_secure_pass@db:3306/turna_db"
+      REDIS_URL: "redis://redis:6379/0"
+      CELERY_BROKER_URL: "redis://redis:6379/0"
+      CELERY_RESULT_BACKEND: "redis://redis:6379/0"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # Vite React Frontend
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: turna_frontend
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    depends_on:
+      - backend
+
+volumes:
+  mysql_data:

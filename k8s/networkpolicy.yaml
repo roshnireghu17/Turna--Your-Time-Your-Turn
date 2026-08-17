@@ -1,0 +1,127 @@
+# 1. Default Deny Ingress & Egress in Namespace
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: turna
+  labels:
+    app.kubernetes.io/name: turna
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+# 2. Allow Ingress to Frontend from Ingress Controller / OpenShift Router
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-frontend-ingress
+  namespace: turna
+spec:
+  podSelector:
+    matchLabels:
+      app: turna-frontend
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - ports:
+        - protocol: TCP
+          port: 8080
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: turna-backend
+      ports:
+        - protocol: TCP
+          port: 8000
+    - to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+---
+# 3. Allow Ingress to Backend from Frontend and OpenShift Router
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-backend-ingress
+  namespace: turna
+spec:
+  podSelector:
+    matchLabels:
+      app: turna-backend
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: turna-frontend
+      ports:
+        - protocol: TCP
+          port: 8000
+    # Allow OpenShift Router / Health Probes
+    - ports:
+        - protocol: TCP
+          port: 8000
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: turna-mysql
+      ports:
+        - protocol: TCP
+          port: 3306
+    - to:
+        - podSelector:
+            matchLabels:
+              app: turna-redis
+      ports:
+        - protocol: TCP
+          port: 6379
+    - to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+---
+# 4. Allow Ingress to MySQL and Redis from Backend and Celery Pods Only
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-db-redis-ingress
+  namespace: turna
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app
+        operator: In
+        values: [turna-mysql, turna-redis]
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: turna-backend
+        - podSelector:
+            matchLabels:
+              app: turna-celery-worker
+        - podSelector:
+            matchLabels:
+              app: turna-celery-beat
+      ports:
+        - protocol: TCP
+          port: 3306
+        - protocol: TCP
+          port: 6379

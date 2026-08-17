@@ -1,0 +1,59 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: turna-celery-worker
+  namespace: turna
+  labels:
+    app: turna-celery-worker
+    app.kubernetes.io/name: turna-celery-worker
+    app.kubernetes.io/part-of: turna-system
+    app.kubernetes.io/component: async-worker
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: turna-celery-worker
+  template:
+    metadata:
+      labels:
+        app: turna-celery-worker
+        app.kubernetes.io/name: turna-celery-worker
+    spec:
+      serviceAccountName: turna-serviceaccount
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+      containers:
+        - name: celery-worker
+          image: quay.io/turna/turna-backend:v1.0.0
+          imagePullPolicy: IfNotPresent
+          command: ["celery"]
+          args:
+            - "-A"
+            - "turna"
+            - "worker"
+            - "-l"
+            - "INFO"
+            - "--concurrency=2"
+          envFrom:
+            - configMapRef:
+                name: turna-config
+            - secretRef:
+                name: turna-secret
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL

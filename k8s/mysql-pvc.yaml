@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: turna-mysql-pvc
+  namespace: turna
+  labels:
+    app.kubernetes.io/name: turna-mysql
+    app.kubernetes.io/part-of: turna-system
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi

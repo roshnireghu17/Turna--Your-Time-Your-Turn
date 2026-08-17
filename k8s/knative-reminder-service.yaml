@@ -1,0 +1,49 @@
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: turna-reminder-function
+  namespace: turna
+  labels:
+    app.kubernetes.io/name: turna-reminder-function
+    app.kubernetes.io/part-of: turna-system
+spec:
+  template:
+    metadata:
+      annotations:
+        autoscaling.knative.dev/minScale: "0" # Scale to zero when idle
+        autoscaling.knative.dev/maxScale: "10"
+        autoscaling.knative.dev/target: "100"
+    spec:
+      serviceAccountName: turna-serviceaccount
+      containers:
+        - name: function
+          image: quay.io/turna/turna-reminder-function:v1.0.0
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: turna-config
+            - secretRef:
+                name: turna-secret
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 300m
+              memory: 256Mi
+---
+# Knative Eventing Trigger (CloudEvent on booking reminder or Knative PingSource)
+apiVersion: sources.knative.dev/v1
+kind: PingSource
+metadata:
+  name: turna-periodic-reminder-trigger
+  namespace: turna
+spec:
+  schedule: "*/5 * * * *" # Triggers reminder processing check every 5 minutes
+  contentType: "application/json"
+  data: '{"event": "check_pending_reminders", "source": "turna.cron"}'
+  sink:
+    ref:
+      apiVersion: serving.knative.dev/v1
+      kind: Service
+      name: turna-reminder-function

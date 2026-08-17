@@ -1,0 +1,21 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: turna-config
+  namespace: turna
+  labels:
+    app.kubernetes.io/name: turna
+    app.kubernetes.io/part-of: turna-system
+data:
+  DJANGO_ENV: "production"
+  DEBUG: "False"
+  ALLOWED_HOSTS: "*"
+  CORS_ALLOW_ALL_ORIGINS: "True"
+  EMAIL_BACKEND: "django.core.mail.backends.console.EmailBackend"
+  DEFAULT_FROM_EMAIL: "turnayourtimeyourturn@gmail.com"
+  ADMIN_EMAIL: "turnayourtimeyourturn@gmail.com"
+  DATABASE_URL: "mysql://turna_user:turna_secure_pass@turna-mysql:3306/turna_db"
+  REDIS_URL: "redis://turna-redis:6379/0"
+  CELERY_BROKER_URL: "redis://turna-redis:6379/0"
+  CELERY_RESULT_BACKEND: "redis://turna-redis:6379/0"
+  VITE_API_BASE_URL: "/api"

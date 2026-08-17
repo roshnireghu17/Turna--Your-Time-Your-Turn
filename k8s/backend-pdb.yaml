@@ -1,0 +1,12 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: turna-backend-pdb
+  namespace: turna
+  labels:
+    app: turna-backend
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: turna-backend
